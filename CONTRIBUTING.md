@@ -9,6 +9,7 @@
    with the version ("since v0.40.0").
    For Cordium's current workflows, prefer the latest Cordium documentation over older skill
    summaries and source notes; distinguish installed-version differences with the CLI's help.
+   Publish source references only to public repositories, documentation and installer URLs.
 2. **Keep `SKILL.md` operational and short** (target ≤ ~2.5k tokens, hard limit 500 lines):
    scope and hand-offs, ground rules, workflow, reference routing, sources of truth. Put details
    in `references/` and link every reference file from `SKILL.md`.
@@ -121,9 +122,9 @@ When Octelium or Cordium documentation changes, check the skills' page and secti
 current docs source checkout. Routes use page frontmatter IDs, which can differ from filenames:
 
 ```bash
-python3 scripts/validate_cordium_docs.py --set octelium --docs-dir /path/to/app/docs/octelium/latest
-python3 scripts/validate_cordium_docs.py --docs-dir /path/to/app/docs/cordium/latest
-scripts/sync_schemas.sh --set cordium --from /path/to/app/schemas/cordium/latest
+python3 scripts/validate_cordium_docs.py --set octelium --docs-dir /path/to/docs/octelium/latest
+python3 scripts/validate_cordium_docs.py --docs-dir /path/to/docs/cordium/latest
+scripts/sync_schemas.sh --set cordium --from /path/to/schemas/cordium/latest
 ```
 
 The link check runs offline and requires PyYAML. It checks the selected product's documentation

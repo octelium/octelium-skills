@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import stat
@@ -216,6 +217,56 @@ path.write_text("synthetic-initial-token")
         result = self.run_recipe(recipe)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "starting init\ninstallation complete\n")
+
+    def cloud_ingress_command(self) -> None:
+        self.fake_command("kubectl", '''
+import json
+import os
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+assert args[:2] == ["-n", "octelium"]
+directory = Path(os.environ["OCTELIUM_TEST_DIR"])
+with open(directory / "ingress-calls", "a") as stream:
+    stream.write(args[2] + "\\n")
+if args[2] == "wait":
+    assert "service/octelium-ingress-dataplane" in args
+    timeout = next(arg.split("=", 1)[1] for arg in args if arg.startswith("--timeout="))
+    assert timeout.endswith("m") and 0 < int(timeout[:-1]) <= 10
+    assert "--for=jsonpath={.status.loadBalancer.ingress}" in args
+    sys.exit(int(os.environ.get("OCTELIUM_TEST_INGRESS_WAIT_CODE", "0")))
+assert args[2:5] == ["get", "service", "octelium-ingress-dataplane"]
+assert args[5] == "-o" and args[6].startswith("jsonpath=")
+query = args[6]
+for entry in json.loads(os.environ["OCTELIUM_TEST_INGRESS_ADDRESSES"]):
+    fields = [entry.get(field, "") for field in ("ip", "hostname") if "{." + field + "}" in query]
+    print(" ".join(fields))
+''')
+
+    def test_cloud_ingress_recipe_handles_ip_and_hostname_frontends(self) -> None:
+        self.cloud_ingress_command()
+        recipe = self.recipe("octelium-kubernetes-install", "install-and-verify.md", 2)
+        for entry, expected in (({"ip": "192.0.2.10"}, "192.0.2.10"),
+                                ({"hostname": "nlb.example.com"}, "nlb.example.com")):
+            with self.subTest(entry=entry):
+                calls = self.directory / "ingress-calls"
+                calls.unlink(missing_ok=True)
+                self.env["OCTELIUM_TEST_INGRESS_ADDRESSES"] = json.dumps([entry])
+                result = self.run_recipe(recipe)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
+                self.assertEqual(calls.read_text().splitlines(), ["wait", "get"])
+
+    def test_cloud_ingress_timeout_does_not_report_an_address(self) -> None:
+        self.cloud_ingress_command()
+        self.env["OCTELIUM_TEST_INGRESS_WAIT_CODE"] = "1"
+        self.env["OCTELIUM_TEST_INGRESS_ADDRESSES"] = '[{"ip": "192.0.2.10"}]'
+        recipe = self.recipe("octelium-kubernetes-install", "install-and-verify.md", 2)
+        result = self.run_recipe(recipe)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual((self.directory / "ingress-calls").read_text().splitlines(), ["wait"])
 
 
 if __name__ == "__main__":

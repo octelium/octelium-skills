@@ -9,6 +9,9 @@ Worked examples: [sharing data](https://octelium.com/docs/cordium/latest/example
 
 ## Backend requirements
 
+For provider-specific classes, CSI snapshot setup, minimum capacity and zone binding, read
+[cloud-storage.md](cloud-storage.md).
+
 | Feature | Needs |
 | --- | --- |
 | Any Workspace | A StorageClass with dynamic provisioning (ReadWriteOnce): the default class, or a ClusterConfig rule |

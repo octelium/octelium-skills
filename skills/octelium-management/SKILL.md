@@ -17,7 +17,7 @@ metadata:
   author: Octelium Labs, LLC
   version: "0.1.0"
   verified-against: octelium v0.51.0
-  source-checked: octelium f03f2a60, pb fdb688d, octelium-ws 827f4e3 (2026-11-18)
+  source-checked: octelium f03f2a60 (2026-11-18)
 ---
 
 # Octelium: manage Cluster resources

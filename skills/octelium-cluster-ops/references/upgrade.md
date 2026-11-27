@@ -74,6 +74,14 @@ about and drop newer resource fields during `octeliumctl apply`.
 
 ## Packages
 
+Before installing Enterprise, check its default-Region PVCs `octelium-logstore`,
+`octelium-metricstore` and `octelium-rscstore`, the selected StorageClass and node topology.
+The source checked on 27 November 2026 requests `5000Mi` for each and retains pre-existing
+claims. Use the octelium-kubernetes-install skill's Enterprise reference for release-scoped
+claim preparation and cloud KMS workload identity; `--package octeliumee` does not configure
+provider IAM. For Cordium, use the cordium skill's cloud storage reference before selecting
+snapshot/RWX classes. These checks apply to a running core Cluster as well as a fresh install.
+
 ```bash
 octops install-package <DOMAIN> --package cordium       # or octeliumee (Enterprise)
 octops install-package <DOMAIN> --package cordium --upgrade [--version <v>]

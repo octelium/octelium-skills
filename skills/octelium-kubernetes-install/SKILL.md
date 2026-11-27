@@ -2,7 +2,7 @@
 name: octelium-kubernetes-install
 description: >-
   Plan and perform a production Octelium Cluster installation on an existing Kubernetes cluster
-  (EKS, GKE, AKS, DigitalOcean, Linode, on-prem, k3s/RKE2/Talos, multi-node) with `octops init`
+  (EKS, GKE, AKS, DigitalOcean, OVHcloud, Vultr, Linode, on-prem, k3s/RKE2/Talos) with `octops init`
   and a Bootstrap file. Covers Octelium data-plane/control-plane node labels, primary CNI plus
   Multus (Cilium non-exclusive), CNI conf dir, Gateway public IPs and the
   `octelium.com/override-gw-ip` annotation, the LoadBalancer Ingress, front proxy mode, SPIFFE,
@@ -72,16 +72,21 @@ or destructive scope; a request to install on the specified empty cluster covers
 1. **Discover** (read-only): `kubectl version`, `kubectl get nodes -o wide --show-labels`,
    CNI pods (`kubectl get pods -n kube-system`), container runtime (node `CONTAINER-RUNTIME`
    column), `kubectl get ns octelium` (inspect any existing installation), `kubectl get storageclass`,
-   whether a `LoadBalancer` Service gets an external IP on this cluster.
-2. **Plan with the user** using references/prerequisites.md: which nodes are Octelium
-   data-plane (Gateways, need public reachability on UDP 53820) and control-plane (at least one
-   each; 2 vCPU/2 GB per node minimum); Multus install flavor; CNI conf dir; datastores;
+   whether a `LoadBalancer` Service gets an external IP or hostname on this cluster. Read the
+   matching cloud reference below before choosing node pools, Multus or an Ingress controller;
+   managed offerings can have different CNI and host-access restrictions.
+2. **Plan with the user** using references/prerequisites.md and that provider reference:
+   which nodes are Octelium data-plane (Gateways, need public reachability on UDP 53820)
+   and control-plane (at least one each; 2 vCPU/2 GB per node minimum); Multus install flavor;
+   primary CNI, binary and Multus delegate paths; datastores;
    Ingress exposure (cloud LB, MetalLB, or single-node external IP); front proxy; SPIFFE;
    network mode/range; QUIC; target Octelium version.
 3. **Prepare the cluster:** label nodes (`octelium.com/node-mode-dataplane=` /
    `octelium.com/node-mode-controlplane=`), annotate NATed data-plane nodes with
    `octelium.com/override-gw-ip=<PUBLIC_IP>`, install/verify the CNI and Multus, create datastore
-   credential Secrets.
+   credential Secrets. Each Gateway's address must have an inbound path to that node; a shared
+   outbound NAT IP is insufficient. Persist role labels in node-pool configuration and account
+   for replacement-node public addresses. Prepare any creation-time load-balancer settings.
 4. **Write the Bootstrap** (references/bootstrap.md; template `assets/bootstrap.example.yaml`).
 5. **Check datastore connectivity from inside the cluster** (a throwaway pod with `psql`/
    `valkey-cli` or `redis-cli` against the exact host/port/TLS settings) before init.
@@ -105,16 +110,26 @@ or destructive scope; a request to install on the specified empty cluster covers
    `octelium`, `octelium-ingress-dataplane` has an external address, DNS `A <DOMAIN>` +
    `CNAME *.<DOMAIN>`, certificate Secret `cert-cluster`, then the user logs in with the saved
    token and creates named admins (octelium-management).
+8. **Optional packages:** before Enterprise, prepare its named PVCs and workload identity
+   using references/enterprise.md. For Cordium, use the cordium skill's cloud storage reference
+   for RWO/RWX classes, CSI snapshots and restore. Package installation does not provision
+   cloud identity or establish every storage capability.
 
 ## References
 
 | Need | File |
 | --- | --- |
 | Node roles, CNI/Multus, Cilium, CNI dirs, Gateways and NAT, Ingress/LB, front proxy, SPIFFE, ports, datastores | [references/prerequisites.md](references/prerequisites.md) |
+| AWS EKS: EC2/Fargate/Auto Mode, public Gateways, VPC CNI/Multus, NLB preparation, ElastiCache | [references/cloud-aws.md](references/cloud-aws.md) |
+| Azure AKS: node public IPs/NSGs, managed Cilium, permissions and storage | [references/cloud-azure.md](references/cloud-azure.md) |
+| GKE Standard/Autopilot, provider Multus paths, public nodes, firewall and PD CSI | [references/cloud-gcp.md](references/cloud-gcp.md) |
+| DOKS, OVHcloud MKS, VKE, LKE, OKE and Kapsule: CNI, exposure and storage differences | [references/cloud-other.md](references/cloud-other.md) |
+| Enterprise store PVCs, AWS/GCP KMS and Azure Key Vault workload identity | [references/enterprise.md](references/enterprise.md) |
 | Bootstrap fields, examples, secrets, version differences | [references/bootstrap.md](references/bootstrap.md) |
 | `octops init` behavior and env vars, verification, DNS, TLS, first login | [references/install-and-verify.md](references/install-and-verify.md) |
 | Failure symptoms and fixes | [references/troubleshooting.md](references/troubleshooting.md) |
 | Exact `octops` flags (snapshot) | [references/cli-octops.md](references/cli-octops.md) |
+| Dated source revisions, implementation checks and documentation differences | [references/source-evidence.md](references/source-evidence.md) |
 
 ## Sources of truth
 
@@ -125,4 +140,7 @@ or destructive scope; a request to install on the specified empty cluster covers
    https://octelium.com/docs/octelium/latest/install/cluster/bootstrap.md, and the llms.txt index.
    Where the docs describe environment variables that this skill says moved into the Bootstrap
    (v0.40.0+), trust the Bootstrap for v0.40.0 and later.
-3. The bundled references.
+3. Current provider documentation linked from the matching cloud reference. Check its operating
+   mode and release restrictions against the target cluster; a documented provider capability
+   is not an end-to-end Octelium test result.
+4. The bundled references and their dated source evidence.

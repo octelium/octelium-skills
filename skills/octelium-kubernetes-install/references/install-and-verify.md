@@ -73,6 +73,37 @@ kubectl get nodes -o custom-columns=NAME:.metadata.name,TAINTS:.spec.taints   # 
 After logging in: `octeliumctl get gw -o yaml` shows each Gateway's `status.publicIPs` (must be
 the public addresses clients can reach) and `status.hostname`.
 
+### Wait for the cloud Ingress address
+
+After the Service exists, wait with a deadline and inspect both address fields
+([kubectl wait](https://kubernetes.io/docs/reference/kubectl/generated/kubectl_wait/)):
+
+```bash
+(
+  set -eu
+  kubectl -n octelium wait --for=jsonpath='{.status.loadBalancer.ingress}' \
+    service/octelium-ingress-dataplane --timeout=10m
+  kubectl -n octelium get service octelium-ingress-dataplane \
+    -o jsonpath='{range .status.loadBalancer.ingress[*]}{.ip}{" "}{.hostname}{"\n"}{end}'
+)
+```
+
+This wait applies to a cloud-provisioned LoadBalancer. A deliberate single-node `externalIPs`
+installation has a different address source and need not receive this status entry.
+On timeout, inspect `kubectl -n octelium describe service octelium-ingress-dataplane`, events,
+the selected cloud controller and its permissions, subnet/zone selection, address quota and
+health checks. Continue diagnosing the existing installation; do not start a second init.
+
+Current `octops` readiness accepts a nonempty ingress entry, including one with a hostname,
+but its printed address list and Nocturne's Region address reconciliation read only `ip`.
+For hostname-only cloud load balancers, read the Service's `hostname` directly and check the
+installed version's Region behavior; do not fabricate an `ip` status field or persist one
+resolved frontend IP. Source details: [source-evidence.md](source-evidence.md).
+
+Check public HTTPS with the intended DNS name, TLS certificate and SNI, then test an
+authenticated client tunnel against each advertised Gateway public address. HTTPS readiness
+alone does not prove WireGuard/QUIC reachability.
+
 ## Public DNS
 
 | Type | Name | Value |
@@ -80,8 +111,10 @@ the public addresses clients can reach) and `status.hostname`.
 | `A` (or `AAAA`) | `<DOMAIN>` | Ingress external IP |
 | `CNAME` | `*.<DOMAIN>` | `<DOMAIN>` |
 
-If the load balancer exposes a hostname instead of an IP (e.g. AWS NLB/ELB), point `<DOMAIN>` at it
-with the DNS provider's ALIAS/ANAME/flattened-CNAME feature and keep `*.<DOMAIN>` as a CNAME.
+If the load balancer exposes a hostname instead of an IP (e.g. AWS NLB/ELB), use a CNAME for a
+Cluster subdomain, or the DNS provider's ALIAS/ANAME/flattening feature where a CNAME is not
+allowed (such as the zone apex), and keep `*.<DOMAIN>` as a CNAME to `<DOMAIN>`. Do not pin an
+address obtained by resolving the load-balancer hostname; use the provider's DNS target.
 Non-default Namespaces with public Services need `*.<NAMESPACE>.<DOMAIN>` → `<DOMAIN>`.
 QUIC (if enabled): an `A`/`AAAA` record per Gateway `status.hostname` → its public IP.
 

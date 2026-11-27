@@ -8,6 +8,9 @@ Docs: [Quick installation](https://octelium.com/docs/cordium/latest/overview/qui
 
 Cordium is an Octelium package: it needs a working Octelium Cluster on Kubernetes, nodes
 labeled for Workspaces, and a StorageClass that provisions volumes dynamically.
+For managed clouds, read [cloud-storage.md](cloud-storage.md) before choosing storage defaults
+or promising pre-builds, snapshots, expansion or SHARED Volumes. Check that the selected Linux
+node mode and admission policy permit Cordium's privileged Workspace containers as well.
 
 ## Fresh single-node Cluster (quick installer)
 
@@ -44,7 +47,9 @@ be overcommitted.
    `kubectl label nodes <node> octelium.com/node-mode-cordium=`. On a quick-install host:
    `KUBECONFIG=/etc/rancher/k3s/k3s.yaml kubectl label nodes --all octelium.com/node-mode-cordium=`.
 2. Check storage: `kubectl get storageclass` (a default class, or plan ClusterConfig storage
-   rules), and for pre-builds and snapshots `kubectl get volumesnapshotclass`.
+   rules), and for pre-builds and snapshots `kubectl get volumesnapshotclass`. Match source
+   and snapshot CSI drivers, account for zone placement and minimum sizes, and select a
+   separate RWX class for SHARED Volumes when needed ([cloud-storage.md](cloud-storage.md)).
 3. Install the package:
    `octops install-package <DOMAIN> --package cordium [--version <v>] [--kubeconfig <path>]`.
    It asks for confirmation only in a terminal, creates the Kubernetes Job

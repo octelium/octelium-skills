@@ -85,6 +85,9 @@ authorization for an existing-data reset separate from a request to install on a
      is wrong, plan `--public-ip <IPv4>`. Internal-only test lab: `--nat --force-machine-ip`.
    - Optional: `--quicv0` (QUIC tunnels, needs extra DNS per Gateway), `--enterprise`,
      `--cordium`, `--version <v>`, `--minimal` for very small hosts.
+   - Read references/cloud-vms.md for the chosen cloud's public/private address mapping,
+     firewall scope and durable disk plan. An outbound NAT service's IP is not the VM's
+     inbound public mapping. For Cordium snapshots/pre-builds, plan `--longhorn` too.
 2. **Preflight on the host** (read-only): `uname -m`, `cat /etc/os-release`, `nproc`, `free -g`,
    `df -h / /var/lib /mnt`, `ip -4 route get 1.1.1.1`, `ss -lntp | grep -E ':(80|443|6443) '`,
    `command -v k3s kubeadm kubectl`. Compare the `src` address from `ip -4 route get 1.1.1.1`
@@ -121,6 +124,7 @@ authorization for an existing-data reset separate from a request to install on a
 
 | Need | File |
 | --- | --- |
+| EC2, Compute Engine, Azure VMs, Droplets and other VPSs: NAT mapping, cloud firewalls and persistent disks | [references/cloud-vms.md](references/cloud-vms.md) |
 | Every flag and environment override, what the installer changes, file locations | [references/installer-options.md](references/installer-options.md) |
 | Error messages, resuming, `--reset-db`/`--force`/uninstall/purge decisions | [references/recovery-and-removal.md](references/recovery-and-removal.md) |
 | DNS records, certificates (certbot, cert-manager, renewal), first login, hardening | [references/post-install.md](references/post-install.md) |

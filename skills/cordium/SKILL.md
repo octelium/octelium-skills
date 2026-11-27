@@ -134,6 +134,7 @@ Read only what the task needs:
 | Spaces, Memberships, Templates, pre-builds, GitProviders | [references/spaces-and-templates.md](references/spaces-and-templates.md) |
 | Secrets, UserSecrets, UserConfig and dotfiles | [references/secrets-and-user-config.md](references/secrets-and-user-config.md) |
 | Volumes, WorkspaceSnapshots, storage and snapshot classes | [references/storage.md](references/storage.md) |
+| Cloud CSI choices: EBS/EFS, Azure Disk/Files, GKE PD/Filestore, DOKS, OVHcloud, VKE, topology and restore checks | [references/cloud-storage.md](references/cloud-storage.md) |
 | Cordium ClusterConfig: ownership, limits, timeouts, storage rules | [references/cluster-config.md](references/cluster-config.md) |
 | Error messages, failure types, Kubernetes-level checks | [references/troubleshooting.md](references/troubleshooting.md) |
 | Current CLI workflow, flags and direct links to command sections | [references/cli-workflows.md](references/cli-workflows.md) |

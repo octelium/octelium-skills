@@ -46,8 +46,7 @@ spec:
       gatewayPort: 8443
       mtu: 1280
   cni:                           # v0.40.0+; set at most one
-    confDir: /var/lib/rancher/k3s/agent/etc/cni     # Multus dir = <confDir>/multus/net.d
-    # multusConfDir: /etc/cni/multus/net.d          # explicit Multus delegate conf dir
+    multusConfDir: <ACTUAL_MULTUS_DELEGATE_DIR>
   ingress:                       # v0.40.0+
     frontProxy:
       enable: false              # true when an external L7 proxy terminates TLS
@@ -60,6 +59,11 @@ spec:
 
 `network.v4.gatewayBits` and `regionBits` also exist; leave them unset unless the docs say
 otherwise. Only include sections you need: every omitted field takes its default.
+
+`cni.multusConfDir` is the exact host directory from which Multus reads Octelium's delegate.
+Alternatively, `cni.confDir` derives it as `<confDir>/multus/net.d`. These do not set the primary
+CNI config or binary path. If the delegate uses the default `/etc/cni/multus/net.d`, omit the
+override; do not infer it from the K3s or cloud name. See [prerequisites.md](prerequisites.md#cni-and-multus).
 
 `octops init` rejects the file before installing when: `primaryStorage.postgresql` or
 `secondaryStorage.redis` is missing; a host or the PostgreSQL username is empty or invalid;

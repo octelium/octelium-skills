@@ -29,7 +29,7 @@ spec:
   #   wireguard:
   #     gatewayPort: 53820
   # cni:
-  #   confDir: /var/lib/rancher/k3s/agent/etc/cni   # only for non-standard CNI paths
+  #   multusConfDir: <ACTUAL_MULTUS_DELEGATE_DIR>
   # ingress:
   #   frontProxy:
   #     enable: true                                 # only behind a TLS-terminating L7 proxy

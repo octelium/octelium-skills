@@ -24,6 +24,9 @@ bash install-cluster.sh --print-manifests [--domain example.com]   # no root nee
 | `--quicv0` | Also enable QUIC tunnels (UDP `8443` by default). Experimental. |
 | `--cordium` | Install the Cordium package (also labels the node for Cordium). |
 | `--enterprise` | Install the Octelium Enterprise package. |
+| `--cordium-version <v>` | Cordium package version; requires `--cordium`. Choose it separately from the Octelium version. |
+| `--enterprise-version <v>` | Enterprise package version; requires `--enterprise`. |
+| `--longhorn` | Install Longhorn, make it the default storage class and install CSI snapshot support for Cordium; PostgreSQL keeps its local PV. Verify the host dependencies and capacity. |
 | `--db-dir <path>` | PostgreSQL host directory (default `/mnt/octelium/db`). Changing it later is refused without `--force`. |
 | `--db-size <size>` | PV/PVC capacity (default `20Gi`). Can't be changed after creation. |
 | `--reset-db` | Move an unrecognized database directory aside (`<dir>.bak.<timestamp>`) and start empty. Destructive for the Cluster's state; see recovery-and-removal.md. |
@@ -89,6 +92,10 @@ the token to the installer's private file. Do not rely on sudo preserving the ca
 | `/etc/rancher/k3s/k3s.yaml` | Kubeconfig (also copied to `/root/.kube/config` if absent) |
 | `/mnt/octelium/db` (default) | PostgreSQL data + `.octelium-installer` marker |
 | `/var/lib/rancher/k3s` | K3s data; CNI conf dir `/var/lib/rancher/k3s/agent/etc/cni/net.d` |
+
+Cloud address mapping and attached database disks: [cloud-vms.md](cloud-vms.md). The primary
+CNI config path above is not necessarily Multus's delegate `confDir`; inspect the deployed
+configuration before overriding Octelium's delegate directory.
 
 The PostgreSQL and Valkey passwords live in the state directory and in Kubernetes Secrets
 `octelium-pg` / `octelium-valkey` in the `default` namespace; the Bootstrap (with those
