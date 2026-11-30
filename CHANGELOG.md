@@ -7,7 +7,10 @@ All notable changes to this skill bundle. The bundle is versioned independently 
 Initial release, verified against Octelium v0.51.0, quick installer 2.3 and Cordium v0.20.0.
 
 - Skills: `octelium-quick-install`, `octelium-kubernetes-install`, `octelium-cluster-ops`,
-  `octelium-management`, `octelium-connect`, `cordium`.
+  `octelium-management`, `octelium-connect`, `enterprise`, `cordium`.
+- `enterprise`: console guides for Slack, Jira and webhook reviews, directory provisioning,
+  SIEM export, SecretStore encryption and DeviceManager posture, checked against Enterprise
+  v0.41.0 and vendor documentation. Includes an API reference for the Octelium Agent.
 - `cordium`: installing the Cordium package, Workspaces for developers, AI agents and CI,
   Workspace/Template YAML, Spaces, Templates and pre-builds, Secrets, GitProviders, storage and
   the Cordium ClusterConfig, checked against current Cordium documentation and source;

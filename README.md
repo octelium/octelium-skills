@@ -18,6 +18,7 @@ Explore the login page, Portal, Enterprise console and Cordium in the
 | [`octelium-cluster-ops`](skills/octelium-cluster-ops/SKILL.md) | Upgrades, certificates, packages, health checks, nodes/Gateways, access recovery, uninstall | `octops`, `kubectl` |
 | [`octelium-management`](skills/octelium-management/SKILL.md) | Services, Policies, Users, Groups, IdentityProviders, Credentials, Sessions, Secrets, ClusterConfig | `octeliumctl` |
 | [`octelium-connect`](skills/octelium-connect/SKILL.md) | Log in, connect, publish and serve Services, eSSH, containers/Kubernetes/CI clients, client troubleshooting | `octelium` |
+| [`enterprise`](skills/enterprise/SKILL.md) | Set up Slack and Jira reviews, directory provisioning, SIEM export, SecretStores and DeviceManagers | Enterprise web console, Octelium Agent |
 | [`cordium`](skills/cordium/SKILL.md) | Install Cordium, run Workspaces (sandboxes) for developers, agents and CI, Workspace/Template YAML, Spaces, Templates, Secrets, GitProviders, storage, Cordium ClusterConfig | `cordium` |
 
 Each skill is self-contained (`SKILL.md` plus on-demand `references/`, and for management and
@@ -113,8 +114,8 @@ The management and Cordium helper scripts need Python 3.9+ with `pyyaml` and `js
   manifests are retained. Installation doesn't log in to an Octelium Cluster.
 - The skill bundle is versioned independently of Octelium (semver, see [CHANGELOG.md](CHANGELOG.md)).
 - Each skill records what it was verified against in `metadata.verified-against`
-  (currently Octelium v0.51.0, quick installer 2.3 and Cordium v0.20.0, with docs/schemas checked
-  on 18 November 2026). Newer versions are
+  (currently Octelium v0.51.0, quick installer 2.3, Enterprise v0.41.0 and Cordium v0.20.0).
+  Newer versions are
   expected to work; version-specific behavior is called out in the references.
 - The generated CLI references (`references/cli-*.md`) and the JSON Schema snapshots are refreshed
   per Octelium release (per Cordium release for `cordium`); a weekly CI job reports drift.

@@ -1,8 +1,7 @@
 {
   "name": "octelium",
-  "displayName": "Octelium",
   "version": "0.1.0",
-  "description": "Official Octelium skills: install Clusters (single-node quick installer or production Kubernetes), operate them with octops, manage resources and Policies with octeliumctl, connect to Services with the octelium client, and run Cordium sandboxes with the cordium CLI.",
+  "description": "Official Octelium skills: install Clusters (single-node quick installer or production Kubernetes), operate them with octops, manage resources and Policies with octeliumctl, connect to Services with the octelium client, configure Enterprise integrations in the web console, and run Cordium sandboxes with the cordium CLI.",
   "author": {
     "name": "Octelium Labs, LLC",
     "url": "https://octelium.com"
@@ -21,5 +20,6 @@
     "policy",
     "cordium",
     "sandbox"
-  ]
+  ],
+  "displayName": "Octelium"
 }
