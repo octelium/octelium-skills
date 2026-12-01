@@ -143,10 +143,10 @@ documented IAM service-account link. The `project` field identifies the key's pr
 identity to use. No service-account JSON key is needed for this GKE metadata/ADC path.
 [GKE workload identity setup](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/workload-identity).
 
-For another cloud or self-managed Kubernetes, establish Google's workload identity federation
-credential configuration and make it available to ADC. Merely copying these four key fields
-does not establish credentials.
-[Federation from other Kubernetes providers](https://docs.cloud.google.com/iam/docs/workload-identity-federation-with-kubernetes).
+For another cloud or self-managed Kubernetes, the generated `secretman` pod cannot be given a
+workload identity federation credential configuration (Genesis owns its pod template), so
+Google Cloud KMS currently requires GKE. Merely copying these four key fields does not
+establish credentials.
 
 ## Azure Key Vault
 
@@ -157,9 +157,11 @@ identity, required Key Vault data-plane permissions and pod identity injection.
 [Key Vault authorization](https://learn.microsoft.com/en-us/azure/key-vault/general/rbac-guide).
 
 On AKS the webhook requires the pod-template label `azure.workload.identity/use: "true"` and
-the appropriate ServiceAccount annotations. Enterprise Genesis does not add that pod label
-in the checked source. Establish a maintained configuration for the generated workload;
-an ad hoc Deployment patch can be overwritten by Genesis. Verify the projected token and
+a federated credential for `system:serviceaccount:octelium:octeliumee-secretman`; the
+client ID annotation is optional because the SecretStore passes the client ID. Enterprise
+Genesis does not add that pod label, and it replaces the pod template on every upgrade, so a
+Deployment patch must be re-applied after each upgrade (or added by an admission policy);
+otherwise secretman cannot start. Verify the projected token and
 `AZURE_FEDERATED_TOKEN_FILE` injection without reading the token into logs.
 [AKS workload identity requirements](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview).
 
@@ -168,7 +170,9 @@ an ad hoc Deployment patch can be overwritten by Genesis. Verify the projected t
 Before changing an in-use `default` store, verify the installed release's migration procedure
 and preserve the original key and database backup. `UpdateSecretStore` changes the spec;
 `SynchronizeSecretStore` requests rewrapping of existing DEKs. A successful spec update alone
-does not establish that migration completed.
+does not establish that migration completed, and until the synchronization succeeds a
+restarted `secretman` cannot unwrap the existing DEKs with the new backend. Synchronize right
+after the update; if it fails, fix access and retry, or revert the spec and synchronize.
 
 Verify `status.synchronization.state: SUCCESS`, provider encrypt/decrypt operations by the
 expected workload principal, and a Secret write/read through the installed Cluster without

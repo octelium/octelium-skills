@@ -36,8 +36,9 @@ For commercial licensing and premium support, see the Enterprise offerings.
 3. **Create credentials in the right place.** Use **Access → Secrets** for access
    Integrations and **Enterprise → Secrets** for directory, telemetry and device integrations.
    Enter the credential in the Secret form and select that Secret by name in the provider
-   form. SecretStores use the secret manager workload's identity. The v0.41.0 console
-   displays the backend and can synchronize it. Backend changes use the Enterprise API.
+   form. SecretStores use the secret manager workload's identity, not a Secret. Newer
+   consoles switch the backend after a confirmation and include a Setup guide; in v0.41.0
+   the backend form is read-only and backend changes use the Enterprise API.
 4. **Verify both ends.** Check a matching request and its decision, a provisioned identity
    and its membership, a log or metric at the destination, a completed key synchronization,
    or a bound Device with fresh posture. The relevant reference gives the checks for each.

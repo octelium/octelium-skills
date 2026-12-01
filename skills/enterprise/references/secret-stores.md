@@ -1,105 +1,152 @@
 # Encrypt Octelium Secrets with Vault or cloud KMS
 
 Open **Enterprise → Secret Stores → default**. The initial backend is Kubernetes. Octelium
-encrypts Secret values with data encryption keys (DEKs) and wraps those keys using this
-store. The encrypted values and wrapped DEKs stay in the Cluster's database.
+encrypts each Secret value with a data encryption key (DEK) and wraps the DEKs with the key
+encryption key (KEK) of this store. The encrypted values and wrapped DEKs stay in the Cluster's
+database; only the DEKs travel to the external service.
 
-**In Enterprise v0.41.0 the console's backend editor is read-only.** Use the console to
-inspect **Backend** and **Synchronization**. To change the backend, prepare the key and
-workload identity below and update the existing `default` SecretStore via the Enterprise
-API. Then use **Synchronize now** in the console. See [the agent/API workflow](agent-api.md).
+Select the backend in the store's **Configure** tab. The console asks for a confirmation
+before switching, and the **Setup guide** tab of the Overview walks through each provider
+with the commands for the saved configuration. If the backend form is read-only
+(Enterprise v0.41.0 and earlier), update the existing `default` SecretStore through the
+Enterprise API instead. See [the agent/API workflow](agent-api.md).
 
 The workload that calls the provider is the `octeliumee-secretman` Kubernetes
-ServiceAccount in namespace `octelium`. Verify the identity available to the running
-workload and that it can reach the key endpoint. An administrator's successful key
-operation from a laptop tests a different principal.
+ServiceAccount in namespace `octelium`, running on the control-plane nodes
+(`octelium.com/node-mode-controlplane`). No credential is stored in the SecretStore. Verify
+the identity available to the running workload and that it can reach the key endpoint. An
+administrator's successful key operation from a laptop tests a different principal.
+
+Every Region runs its own secretman. With several Regions, each Region's cluster needs the
+same access to the key.
+
+## How a switch works
+
+secretman unwraps every DEK once when it starts and keeps them in memory. Saving a new
+backend only changes the spec: the existing DEKs stay wrapped by the previous KEK until
+**Synchronize now** (`SynchronizeSecretStore`) succeeds and rewraps them all.
+
+- Until that synchronization succeeds, a secretman restart (upgrade, node drain,
+  eviction) fails, because secretman would unwrap the old DEKs with the new backend.
+- If a synchronization fails, nothing is lost while secretman keeps running. Fix the
+  access and synchronize again, or select the previous backend, save and synchronize.
+- A restart is safe again once the latest synchronization succeeded after the change.
 
 ## HashiCorp Vault Transit
 
-1. Enable the **Transit** secrets engine and create a non-derived `aes256-gcm96` key,
-   for example `octelium-secrets`. The connector uses Transit encrypt and decrypt with
-   associated data. Its default mount path is `transit`.
-   [Vault Transit key and encryption API](https://developer.hashicorp.com/vault/api-docs/secret/transit).
-2. Give the workload's Vault policy **read** on `transit/keys/octelium-secrets` and
-   **update** on both `transit/encrypt/octelium-secrets` and
-   `transit/decrypt/octelium-secrets`. The connector reads key metadata during startup.
-   Pre-create the key under a provisioning identity.
-3. Configure Vault's **Kubernetes** auth method for the Cluster that runs secretman,
-   including access to Kubernetes TokenReview. Create a Vault role bound to the
-   `octeliumee-secretman` ServiceAccount and the `octelium` namespace, with that policy.
-   The connector logs in using its mounted ServiceAccount token. When using custom mounts,
-   match the workload settings `OCTELIUM_VAULT_KUBERNETES_AUTH_MOUNT_PATH` and
-   `OCTELIUM_VAULT_TRANSIT_MOUNT_PATH` to the actual mount names.
+1. Enable the **Transit** secrets engine at `transit/` and create a key, for example
+   `vault write -f transit/keys/octelium-kek` (type `aes256-gcm96` by default).
+   `aes128-gcm96` and `chacha20-poly1305` keys also work. Derived and convergent keys are
+   rejected. The connector encrypts and decrypts with associated data.
+   [Vault Transit API](https://developer.hashicorp.com/vault/api-docs/secret/transit).
+2. Give the workload's Vault policy **read** on `transit/keys/octelium-kek` and
+   **update** on both `transit/encrypt/octelium-kek` and `transit/decrypt/octelium-kek`.
+   The connector reads the key's type before using it.
+3. Configure Vault's **Kubernetes** auth method at `auth/kubernetes/` for the Cluster that
+   runs secretman. Inside that cluster, set `kubernetes_host` and let Vault use its own
+   service account (the official Helm chart binds the TokenReview permission by default).
+   Outside it, either give Vault a token reviewer JWT, or omit `token_reviewer_jwt` and
+   bind `system:auth-delegator` to `octelium:octeliumee-secretman`; a Vault that runs in
+   another Kubernetes cluster then also needs `disable_local_ca_jwt=true`. Create a role
+   with `bound_service_account_names=octeliumee-secretman`,
+   `bound_service_account_namespaces=octelium` and `token_policies`. secretman logs in with
+   its mounted ServiceAccount token, renews its Vault token and logs in again when needed.
    [Vault Kubernetes auth](https://developer.hashicorp.com/vault/docs/auth/kubernetes).
-4. Supply the HTTPS **Vault address**, Kubernetes auth **Role** and Transit **Key** name
-   for the HashiCorp Vault backend. For a key at `transit/keys/octelium-secrets`, enter
-   `octelium-secrets` as **Key**.
+4. Supply the **Vault address**, Kubernetes auth **Role** and Transit **Key** name. For a
+   key at `transit/keys/octelium-kek`, enter `octelium-kek` as **Key**.
+
+Current limits, from the connector source:
+
+- The mount paths `transit/` and `auth/kubernetes/` are fixed. The workload variables in the
+  source are not set by the generated Deployment, and Genesis resets its pod template.
+- Vault Enterprise and HCP Vault Dedicated namespaces cannot be selected; use the root
+  namespace.
+- The Vault certificate must chain to a public CA; a private CA cannot be added.
+- One Kubernetes auth mount verifies one API server, so Vault fits single-Region Clusters.
+- After `vault write -f transit/keys/<key>/rotate`, synchronize to rewrap with the new
+  version before raising `min_decryption_version`.
 
 ## AWS KMS
 
-1. Create or select an enabled symmetric encryption KMS key with `ENCRYPT_DECRYPT` usage.
-   Grant the secretman workload role `kms:Encrypt` and `kms:Decrypt` on this key and
-   ensure the key policy permits that access. The connector supplies an encryption context.
+1. Create or select an enabled symmetric encryption KMS key (`SYMMETRIC_DEFAULT`,
+   `ENCRYPT_DECRYPT`). Grant the secretman role `kms:Encrypt` and `kms:Decrypt` on the key
+   ARN and ensure the key policy permits that access. The connector supplies an encryption
+   context. Rotation keeps old key material, so keys wrapped earlier keep decrypting.
    [KMS Encrypt](https://docs.aws.amazon.com/kms/latest/APIReference/API_Encrypt.html),
    [KMS key policies](https://docs.aws.amazon.com/kms/latest/developerguide/key-policies.html).
-2. On EKS, associate a workload identity with the secretman ServiceAccount, for example
-   through IRSA. Scope the trust to the cluster OIDC issuer, the ServiceAccount subject
-   and the intended audience. Verify that the running pod receives the credentials.
-   [IAM roles for service accounts](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html).
-3. Supply the **Key ID** (the full key ARN identifies both key and account) and **Region**.
-   **Role ARN** is an API fallback when the AWS SDK cannot retrieve default credentials.
-   If the SDK already finds a role, that role makes the KMS calls, even if KMS denies it.
-   The fallback uses the token mounted at `/var/run/secrets/kubernetes.io/serviceaccount/token`
-   and requires trust for that token's actual issuer, subject and audience. Check the
-   calling identity in CloudTrail before changing key permissions.
+2. On EKS, prefer **EKS Pod Identity**: a role trusting `pods.eks.amazonaws.com` with
+   `sts:AssumeRole` and `sts:TagSession`, the `eks-pod-identity-agent` add-on (not needed on
+   EKS Auto Mode) and an association for namespace `octelium` and ServiceAccount
+   `octeliumee-secretman`. IRSA also works: the ServiceAccount annotation
+   `eks.amazonaws.com/role-arn` survives Cluster upgrades. Restart secretman while the
+   store is in sync so that new pods receive the credentials.
+   [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-association.html),
+   [IRSA](https://docs.aws.amazon.com/eks/latest/userguide/associate-service-account-role.html).
+3. Supply the **Key ID** (key ID, key ARN, alias name or alias ARN; use an ARN for a key in
+   another account) and **Region**. **Role ARN** is a fallback used only when the AWS SDK
+   finds no default credentials. If the SDK already finds a role, for example a node
+   instance profile reachable from pods, that role makes the KMS calls, even if KMS denies
+   it. The fallback uses the token mounted at `/var/run/secrets/kubernetes.io/serviceaccount/token`
+   and requires an IAM OIDC provider and trust for that token's actual issuer, subject and
+   audience. Check the calling identity in CloudTrail before changing key permissions.
 
 ## Google Cloud KMS
 
 1. Enable the Cloud KMS API, select the project, location and key ring, and create a
-   symmetric key with purpose `ENCRYPT_DECRYPT`. Grant **Cloud KMS CryptoKey
-   Encrypter/Decrypter** (`roles/cloudkms.cryptoKeyEncrypterDecrypter`) on the CryptoKey
-   to the principal that secretman will use. [Cloud KMS encryption](https://docs.cloud.google.com/kms/docs/encrypting-application-data),
-   [Cloud KMS IAM](https://docs.cloud.google.com/kms/docs/iam).
-2. Configure **Application Default Credentials** for the workload. On GKE use Workload
-   Identity Federation for GKE, granting key access to the Kubernetes principal or to
-   the IAM service account it impersonates. On Standard, check the node pool running
-   secretman also uses the GKE metadata server. [GKE workload identity](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/workload-identity).
-3. Supply **Project**, **Location**, **Key ring** and **Key**. Use the CryptoKey name
-   within the ring. The connector constructs the resource path and Cloud KMS selects
-   the primary key version for encryption.
+   symmetric key with purpose `encryption`. Grant **Cloud KMS CryptoKey
+   Encrypter/Decrypter** (`roles/cloudkms.cryptoKeyEncrypterDecrypter`) on the CryptoKey.
+   [Cloud KMS keys](https://docs.cloud.google.com/kms/docs/create-encryption-keys),
+   [Cloud KMS roles](https://docs.cloud.google.com/kms/docs/reference/permissions-and-roles).
+2. Use GKE with **Workload Identity Federation for GKE**, including on the node pool that runs
+   secretman (`--workload-metadata=GKE_METADATA`; always on in Autopilot). Grant the role
+   directly to
+   `principal://iam.googleapis.com/projects/<PROJECT_NUMBER>/locations/global/workloadIdentityPools/<PROJECT_ID>.svc.id.goog/subject/ns/octelium/sa/octeliumee-secretman`.
+   Clusters in the same project share that principal for the same namespace and
+   ServiceAccount. [GKE workload identity](https://docs.cloud.google.com/kubernetes-engine/docs/how-to/workload-identity).
+3. Supply **Project**, **Location**, **Key ring** and **Key**. The connector constructs the
+   resource path, and Cloud KMS encrypts with the primary version. After a rotation,
+   synchronize to rewrap with the new primary version, and keep older versions enabled.
+
+secretman uses Application Default Credentials and its generated pod cannot receive a
+credential configuration file, so Cloud KMS currently requires GKE. On Compute Engine nodes
+without workload identity it would use the node's service account.
 
 ## Azure Key Vault
 
-1. Create or select an enabled RSA Key Vault key permitting **wrapKey** and **unwrapKey**.
-   Octelium uses **RSA-OAEP-256** and records the key version for unwrapping. Grant the
-   federated workload identity the required data-plane rights, e.g. **Key Vault Crypto
-   Service Encryption User** for an RBAC-enabled vault. [Key algorithms](https://learn.microsoft.com/en-us/azure/key-vault/keys/about-keys-details),
+1. Create or select an RSA (or RSA-HSM) Key Vault key permitting **wrapKey** and
+   **unwrapKey** in a vault with purge protection. Octelium uses **RSA-OAEP-256** and records
+   the key version used for each wrap, so keep older versions enabled. Grant the managed
+   identity **Key Vault Crypto Service Encryption User** on the key in an RBAC vault.
+   [Key algorithms](https://learn.microsoft.com/en-us/azure/key-vault/keys/about-keys-details),
    [Azure Key Vault roles](https://learn.microsoft.com/en-us/azure/role-based-access-control/built-in-roles/security).
 2. On AKS, enable the OIDC issuer and Microsoft Entra Workload ID. Create a federated
    credential for the issuer, subject `system:serviceaccount:octelium:octeliumee-secretman`
-   and audience `api://AzureADTokenExchange`. Configure the ServiceAccount client ID
-   annotation and pod-template label `azure.workload.identity/use: "true"`. Check that
-   a running secretman pod receives `AZURE_FEDERATED_TOKEN_FILE`. Arrange for the label
-   and annotation to survive reconciliation of the Enterprise workload.
+   and audience `api://AzureADTokenExchange`. The connector passes the client ID itself, so
+   the ServiceAccount client ID annotation is optional.
+3. Add the pod-template label `azure.workload.identity/use: "true"` to the
+   `octeliumee-secretman` Deployment and check that a running pod receives
+   `AZURE_FEDERATED_TOKEN_FILE`. Genesis resets the pod template on Cluster upgrades, so
+   re-apply the label right after each upgrade or add it with an admission policy; without
+   it secretman cannot start.
    [AKS workload identity setup](https://learn.microsoft.com/en-us/azure/aks/workload-identity-deploy-cluster).
-3. Supply the identity's **Client ID**, **Tenant ID**, HTTPS **Vault URL** and **Key**
-   name. This connector uses the federated token file and a Key Vault key.
+4. Supply the identity's **Client ID**, **Tenant ID**, HTTPS **Vault URL** and **Key** name.
 
 ## Change and verify an existing store
 
-1. Record the original backend configuration, back up the database and retain the
-   corresponding key material, including `octelium/sys-init-kek` for the initial store.
-   Plan the change while secretman can still read the existing keys.
-2. Update the existing store through the Enterprise API. For example, after preparing
-   Vault, ask the Console Agent to “Update the default SecretStore to use HashiCorp Vault
-   at `<VAULT_URL>` with Kubernetes auth role `<ROLE>` and Transit key `<KEY>`.” Reopen
-   **Enterprise → Secret Stores → default**, verify the backend and choose **Synchronize
-   now**. This rewraps existing DEKs. Follow this run through to **Successful** and
-   check its completion time. A prior success or a
-   backend name change does not establish that this run succeeded.
-3. If it fails, retain both keys and inspect the secretman component logs and provider
-   audit records. Rewrapping updates individual DEKs as it progresses. Resolve the
-   reported error before retrying, and avoid restarting secretman during a partial change.
-4. Verify an existing Secret and a newly written test Secret through an authorized consumer
+1. Record the original backend configuration, back up the database and export the initial
+   key: `kubectl get secret sys-init-kek -n octelium -o jsonpath='{.data.data}'`. Keep the
+   `sys-init-kek` Secret itself; switching back to Kubernetes needs it.
+2. Prepare the key and the workload identity, then switch the backend in the console or
+   with `UpdateSecretStore`. For example, ask the Console Agent to “Update the default
+   SecretStore to use HashiCorp Vault at `<VAULT_URL>` with Kubernetes auth role `<ROLE>`
+   and Transit key `<KEY>`.”
+3. Immediately choose **Synchronize now**. Follow this run through to **Successful** and
+   check its completion time. A prior success or a backend name change does not establish
+   that this run succeeded; the console flags a store that changed after its last
+   synchronization.
+4. If it fails, keep secretman running, read its logs
+   (`kubectl logs -n octelium deployment/octeliumee-secretman`) and the provider audit
+   records, then synchronize again or revert to the previous backend and synchronize.
+5. Verify an existing Secret and a newly written test Secret through an authorized consumer
    without exposing the values. Test recovery with the database and required key versions
    before retiring any previous key. Backups taken before the change may still need it.
