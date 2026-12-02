@@ -99,21 +99,24 @@ spec:
   policy is not an application KMS policy.
   [KMS Encrypt](https://docs.aws.amazon.com/kms/latest/APIReference/API_Encrypt.html),
   [Key policies](https://docs.aws.amazon.com/kms/latest/developerguide/key-policies.html).
-- The backend first loads and retrieves credentials from the AWS SDK for Go v2 default chain.
-  On EKS, configure IRSA or a supported EKS Pod Identity association for
-  `octelium/octeliumee-secretman`, including the provider-side trust and KMS permissions.
-  IRSA needs the cluster OIDC provider and the ServiceAccount role annotation; new pods must
-  receive the identity injection. For Pod Identity, verify the agent and the SDK version in
-  the actual package image.
+- Each wrapped DEK records the ARN of the KMS key that wrapped it, and secretman decrypts with
+  that key. Keep a previous key enabled and allowed until a synchronization succeeds after
+  moving to another key. DEKs wrapped by Enterprise v0.41.0 and earlier do not record their
+  key: synchronize once before moving to another key.
+- With `roleARN` set, secretman assumes that role with `AssumeRoleWithWebIdentity`, using a
+  service account token for the audience `sts.amazonaws.com` that Genesis mounts into every
+  Region's secretman Pods; other AWS credentials in the pod are ignored. Each Region's cluster
+  OIDC issuer needs an IAM OIDC provider listing that audience and a trust policy statement for
+  subject `system:serviceaccount:octelium:octeliumee-secretman`. Without `roleARN`, the backend
+  uses the AWS SDK for Go v2 default credentials: on EKS, an EKS Pod Identity association or
+  IRSA annotation for `octelium/octeliumee-secretman` in each Region's cluster; new pods must
+  receive the identity injection.
+  [IAM OIDC providers](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_providers_create_oidc.html),
   [IRSA](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html),
-  [Pod Identity SDK requirements](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-minimum-sdk.html).
-- `roleARN` exists in the SecretStore spec, but is a **fallback only when default credential
-  retrieval fails**. It does not make the backend assume that role when usable credentials
-  already exist. Its fallback token comes from
-  `/var/run/secrets/kubernetes.io/serviceaccount/token`; the role must trust that token's issuer,
-  subject and audience. Do not assume a normal Kubernetes API token has the STS audience.
-  Prefer the provider's normal SDK identity injection rather than relying on that fallback.
-  [Default-chain precedence](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts-minimum-sdk.html).
+  [EKS Pod Identity](https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html).
+- In Enterprise v0.41.0 and earlier, `roleARN` is only a fallback when default credential
+  retrieval fails, and it presents the ordinary Kubernetes API token, whose audience is not
+  `sts.amazonaws.com`. There, prefer EKS Pod Identity or IRSA with an empty `roleARN`.
 
 Check outbound DNS/HTTPS access to KMS and the credential exchange endpoints from the pod,
 including private endpoint policies when used. A successful KMS call from your shell does not
@@ -131,8 +134,11 @@ spec:
 ```
 
 The backend builds `projects/<project>/locations/<location>/keyRings/<keyRing>/cryptoKeys/<key>`
-and uses `kms.NewKeyManagementClient` with Application Default Credentials. Use a symmetric
-`ENCRYPT_DECRYPT` CryptoKey and an enabled primary key version. Grant the workload
+and uses `kms.NewKeyManagementClient` with Application Default Credentials. `project` must be
+the project ID, not the project number. Use a symmetric `ENCRYPT_DECRYPT` CryptoKey and an
+enabled primary key version. Each wrapped key records the CryptoKeyVersion that Cloud KMS
+reports for it and is decrypted with that version's key, so keep earlier versions, or a
+replaced key, enabled and granted until a synchronization succeeds. Grant the workload
 `cloudkms.cryptoKeyVersions.useToEncrypt` and `useToDecrypt`, for example with
 `roles/cloudkms.cryptoKeyEncrypterDecrypter` on that key; the KMS Admin role alone does not grant
 those operations. [Cloud KMS encryption and permissions](https://docs.cloud.google.com/kms/docs/encrypt-decrypt).
@@ -156,14 +162,38 @@ client secret or the VM's managed identity credential by default. Configure the 
 identity, required Key Vault data-plane permissions and pod identity injection.
 [Key Vault authorization](https://learn.microsoft.com/en-us/azure/key-vault/general/rbac-guide).
 
-On AKS the webhook requires the pod-template label `azure.workload.identity/use: "true"` and
-a federated credential for `system:serviceaccount:octelium:octeliumee-secretman`; the
-client ID annotation is optional because the SecretStore passes the client ID. Enterprise
-Genesis does not add that pod label, and it replaces the pod template on every upgrade, so a
-Deployment patch must be re-applied after each upgrade (or added by an admission policy);
-otherwise secretman cannot start. Verify the projected token and
-`AZURE_FEDERATED_TOKEN_FILE` injection without reading the token into logs.
+Genesis mounts a service account token with the audience `api://AzureADTokenExchange` into
+the `octeliumee-secretman` Pods of every Region and sets `AZURE_FEDERATED_TOKEN_FILE` to it,
+so the AKS workload identity webhook, its pod label and ServiceAccount annotations are not
+needed. Each Region's cluster needs a public OIDC issuer (`--enable-oidc-issuer` on AKS), and
+the identity a federated credential per Region for that issuer,
+`system:serviceaccount:octelium:octeliumee-secretman` and `api://AzureADTokenExchange`. Only
+the Azure public cloud is supported. Enterprise v0.41.0 and earlier project no such token:
+there, the webhook's pod-template label `azure.workload.identity/use: "true"` must be
+re-applied after each upgrade (Genesis replaces the pod template), or secretman cannot start.
 [AKS workload identity requirements](https://learn.microsoft.com/en-us/azure/aks/workload-identity-overview).
+
+## HashiCorp Vault
+
+```yaml fragment
+spec:
+  hashicorpVault:
+    address: <VAULT_URL>
+    role: <ROLE>
+    key: <TRANSIT_KEY>
+```
+
+- Optional fields: `namespace` (Vault Enterprise or HCP Vault Dedicated), `authMount`
+  (default `kubernetes`), `transitMount` (default `transit`) and `trustedCAs` (PEM) for a
+  Vault certificate that is not publicly trusted.
+- Genesis mounts a ServiceAccount token with the audience `vault` into the
+  `octeliumee-secretman` Pods of every Region (after v0.41.0). Bind the Vault role to
+  `octelium/octeliumee-secretman` and that audience. One Kubernetes auth mount verifies one
+  Kubernetes API server, so Regions in several Kubernetes clusters need a JWT auth mount that
+  trusts each cluster's ServiceAccount signing key.
+  [Vault Kubernetes auth](https://developer.hashicorp.com/vault/docs/auth/kubernetes).
+- Each wrapped DEK records the Transit mount and key that wrapped it, so keep a previous
+  Transit key in the policy until a synchronization succeeds.
 
 ## Verify before retiring a previous key
 

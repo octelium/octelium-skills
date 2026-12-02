@@ -80,7 +80,7 @@ case-sensitive field names for the values prepared in [secret-stores.md](secret-
 
 | Provider | Fields |
 | --- | --- |
-| `hashicorpVault` | `address`, `role`, `key` |
-| `awsKeyManagementService` | `keyID`, `region`, optional fallback `roleARN` |
-| `googleCloudKeyManagementService` | `project`, `location`, `keyRing`, `key` |
+| `hashicorpVault` | `address`, `role`, `key`, optional `namespace`, `authMount` (default `kubernetes`), `transitMount` (default `transit`), `trustedCAs` (PEM list) |
+| `awsKeyManagementService` | `keyID`, `region`, optional `roleARN` (empty: AWS SDK default credentials) |
+| `googleCloudKeyManagementService` | `project` (project ID), `location`, `keyRing`, `key` |
 | `azureKeyVault` | `clientID`, `tenantID`, `vaultURL`, `key` |

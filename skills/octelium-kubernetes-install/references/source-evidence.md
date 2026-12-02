@@ -40,12 +40,12 @@ references do not rely on deleting a namespace or reinitializing a completed Clu
 | --- | --- |
 | `octelium-ee/cluster/genesis/genesis/cmd_init.go` | Default-Region store PVC names; all three requests currently resolve to `5000Mi`; unset StorageClass; existing claims retained |
 | `octelium-ee/cluster/genesis/genesis/components/{logstore,metricstore,rscstore}.go` | RWO claim mounts, control-plane node selection and Recreate strategy |
-| `octelium-ee/cluster/genesis/genesis/components/secretman.go` | `octeliumee-secretman` Kubernetes ServiceAccount and generated pod; no Azure workload identity pod label |
+| `octelium-ee/cluster/genesis/genesis/components/secretman.go` | `octeliumee-secretman` Kubernetes ServiceAccount and generated pod; projected `api://AzureADTokenExchange` token in `AZURE_FEDERATED_TOKEN_FILE`, `sts.amazonaws.com` token at `/var/run/secrets/octelium/aws/token` and `vault` token at `/var/run/secrets/octelium/vault/token` (after v0.41.0) |
 | `octelium-ee/cluster/genesis/genesis/secretman.go` | Initial Kubernetes-backed `default` SecretStore and `sys-init-kek` |
 | `octelium-ee/apis/main/enterprisev1/{enterprisev1,enterprisev1_grpc}.pb.go` | SecretStore provider fields and synchronization API/status |
-| `octelium-ee/cluster/secretman/secretman/stores/awskms/awskms.go` | SDK default credentials first; optional role fallback; symmetric Encrypt/Decrypt with encryption context |
-| `octelium-ee/cluster/secretman/secretman/identity/identity.go` | AWS fallback reads the ordinary Kubernetes ServiceAccount token path |
-| `octelium-ee/cluster/secretman/secretman/stores/gcpkms/store.go` | ADC client, CryptoKey path, authenticated Encrypt/Decrypt and integrity verification |
+| `octelium-ee/cluster/secretman/secretman/stores/awskms/awskms.go` | `roleARN` assumed with the projected token, otherwise SDK default credentials; symmetric Encrypt/Decrypt with encryption context; wrapped DEKs record and decrypt with the key ARN (after v0.41.0) |
+| `octelium-ee/cluster/secretman/secretman/stores/gcpkms/store.go` | ADC client, CryptoKey path, authenticated Encrypt/Decrypt and integrity verification; wrapped DEKs record and decrypt with the reported key version's key (after v0.41.0) |
+| `octelium-ee/cluster/secretman/secretman/stores/hashicorpvault/store.go` | Kubernetes or JWT auth login with the projected `vault` token, optional namespace, mounts and trusted CAs; Transit encrypt/decrypt with associated data; wrapped DEKs record and decrypt with the Transit mount and key (after v0.41.0) |
 | `octelium-ee/cluster/secretman/secretman/stores/azurekeyvault/store.go` | WorkloadIdentityCredential and key wrap/unwrap |
 | `octelium-ee/cluster/secretman/secretman/{dek,ctl}.go` | Wrapped DEKs in PostgreSQL; synchronization rewraps keys and records SUCCESS/FAILED |
 | `cordium/cluster/nocturne/nocturne/controllers/workspaces/k8s.go` | RWO Workspace PVCs, storage rules, VolumeSnapshot creation and restore data sources |
