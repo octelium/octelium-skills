@@ -2,10 +2,10 @@
 name: enterprise
 description: >-
   Configure Octelium Enterprise integrations on an existing Cluster. Use for Slack, Jira Cloud
-  and webhook access requests and reviews, directory provisioning with Okta or Entra ID SCIM,
-  Google Workspace and Keycloak, exporting logs and metrics to SIEMs with CollectorExporters
-  and OTLP, encrypting Secrets at rest with Vault or cloud KMS, and DeviceManager inventory,
-  binding and posture. Use octelium-management for core IdentityProviders and Policies,
+  and webhook access requests and reviews, SCIM directory provisioning from Okta, Entra ID,
+  OneLogin, PingOne, JumpCloud or authentik, Google Workspace and Keycloak sync, exporting
+  logs and metrics to SIEMs with CollectorExporters and OTLP, encrypting Secrets at rest
+  with Vault or cloud KMS, and DeviceManager inventory, binding and posture. Use octelium-management for core IdentityProviders and Policies,
   and the install or cluster-ops skills for package installation and upgrades.
 license: Apache-2.0
 metadata:
@@ -48,7 +48,7 @@ For commercial licensing and premium support, see the Enterprise offerings.
 | Need | File |
 | --- | --- |
 | Slack channel or DM reviews, Jira issues and status transitions, signed webhooks, access Policy wiring and identity resolution | [references/access-integrations.md](references/access-integrations.md) |
-| Okta and Microsoft Entra ID SCIM push, Google Workspace delegation and Keycloak realm synchronization | [references/directory-providers.md](references/directory-providers.md) |
+| SCIM push from Okta, Microsoft Entra ID, OneLogin, PingOne, JumpCloud or authentik, SCIM token expiry, Google Workspace delegation and Keycloak realm synchronization | [references/directory-providers.md](references/directory-providers.md) |
 | Splunk HEC, Datadog, Elasticsearch, Azure Monitor, Grafana Cloud, OTLP HTTP/gRPC and signal routing | [references/collector-exporters.md](references/collector-exporters.md) |
 | HashiCorp Vault Transit, AWS KMS, Google Cloud KMS, Azure Key Vault, workload identity and rewrapping existing keys | [references/secret-stores.md](references/secret-stores.md) |
 | Intune, Jamf Pro, CrowdStrike, SentinelOne, 1Password Device Trust, Fleet, Huntress and Iru | [references/device-managers.md](references/device-managers.md) |
